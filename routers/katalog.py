@@ -4,7 +4,7 @@ from supabase_client import get_supabase_client
 
 router = APIRouter()
 
-@router.get("/katalog")
+@router.get("/")
 def listar_katalog(supabase: Client = Depends(get_supabase_client)):
     try:
         response = supabase.table("katalog").select("*").execute()
