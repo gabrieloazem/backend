@@ -33,17 +33,15 @@ def get_supabase_client(authorization: str | None = Header(default=None)) -> Cli
             client.postgrest.auth(token)
     return client
 
-
-@app.get("/health")
+@app.get("/")
 def health():
     return {"status": "ok"}
 
-
-@app.get("/itens")
+@app.get("/katalog")
 def listar_itens(authorization: str | None = Header(default=None)):
     try:
         supabase = get_supabase_client(authorization)
-        response = supabase.table("itens").select("*").execute()
+        response = supabase.table("katalog").select("*").execute()
         return {"data": response.data}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
