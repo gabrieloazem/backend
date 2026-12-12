@@ -2,20 +2,15 @@ import os
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-import jwt
-from supabase import create_client, Client
+from supabase import Client, create_client
 
 load_dotenv()
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
-SUPABASE_JWT_SECRET = os.environ["SUPABASE_JWT_SECRET"]
-
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 
 app = FastAPI()
 
-# Restrinja ao domínio real do seu frontend em produção
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "https://seu-front.com"],
@@ -24,27 +19,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-def get_current_user(authorization: str | None = Header(default=None)):
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Token ausente ou inválido")
-    token = authorization.split(" ", 1)[1]
-    try:
-        payload = jwt.decode(
-            token,
-            SUPABASE_JWT_SECRET,
-            algorithms=["HS256"],
-            audience="authenticated",
-        )
-        return payload
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=401, detail="Token expirado ou inválido")
+
+def get_supabase_client(authorization: str | None = Header(default=None)) -> Client:
+    """
+    Cria o client com a ANON_KEY.
+    Se o frontend enviar um Bearer token (JWT do usuário logado),
+    anexa o token na requisição para o PostgREST/RLS identificar auth.uid().
+    """
+    client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        if token:
+            client.postgrest.auth(token)
+    return client
+
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
+
 @app.get("/itens")
-def listar_itens(user=Depends(get_current_user)):
-    user_id = user["sub"]
-    response = supabase.table("itens").select("*").eq("user_id", user_id).execute()
-    return {"data": response.data}
+def listar_itens(authorization: str | None = Header(default=None)):
+    try:
+        supabase = get_supabase_client(authorization)
+        response = supabase.table("itens").select("*").execute()
+        return {"data": response.data}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
